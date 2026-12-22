@@ -315,8 +315,12 @@ $('btn-reset-keys').addEventListener('click', () => { settings.binds = JSON.pars
 
 // ───────────────────────────── Online ─────────────────────────────
 
+// On a static host (e.g. GitHub Pages) there's no game server next to the page.
+const STATIC_HOST = /\.github\.io$/.test(location.hostname);
+
 function defaultServerUrl() {
   if (settings.serverUrl) return settings.serverUrl;
+  if (STATIC_HOST) return '';
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   return `${proto}//${location.host || 'localhost:8080'}`;
 }
@@ -331,11 +335,17 @@ $('server-url').addEventListener('change', () => {
 
 async function ensureConnected() {
   if (net && net.connected) { net.send({ t: 'list' }); return true; }
+  const url = $('server-url').value.trim() || defaultServerUrl();
+  if (!url) {
+    $('net-status').textContent = 'Not connected';
+    $('online-err').textContent = 'Online play needs a Thrustball server. Enter its address above (wss://…). CPU matches and Free Play work without one.';
+    return false;
+  }
   $('net-status').textContent = 'Connecting…';
   $('online-err').textContent = '';
   const client = new NetClient();
   try {
-    await client.connect($('server-url').value.trim() || defaultServerUrl());
+    await client.connect(url);
   } catch (e) {
     $('net-status').textContent = 'Not connected';
     $('online-err').textContent = `${e.message}. Is the server running? (npm start)`;

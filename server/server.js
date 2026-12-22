@@ -21,16 +21,17 @@ const MIME = {
   '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
 };
 const ROUTES = {
-  '/': 'client/index.html',
-  '/vendor/three.module.js': 'node_modules/three/build/three.module.js',
+  '/client/': 'client/index.html',
+  '/client/index.html': 'client/index.html',
 };
 
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent((req.url || '/').split('?')[0]);
   let rel = ROUTES[url];
   if (!rel && (url.startsWith('/client/') || url.startsWith('/shared/'))) rel = url.slice(1);
-  if (!rel && url.startsWith('/vendor/jsm/')) rel = 'node_modules/three/examples/jsm/' + url.slice('/vendor/jsm/'.length);
   if (url === '/health') { res.writeHead(200); res.end('ok'); return; }
+  // The page uses relative paths (so it also works on static hosts like GitHub Pages).
+  if (url === '/' || url === '/client') { res.writeHead(302, { Location: '/client/' }); res.end(); return; }
   const file = rel && path.resolve(ROOT, rel);
   if (!file || !file.startsWith(ROOT + path.sep)) { res.writeHead(404); res.end('Not found'); return; }
   fs.readFile(file, (err, data) => {
