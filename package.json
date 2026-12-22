@@ -1,0 +1,19 @@
+{
+  "name": "thrustball",
+  "version": "1.0.0",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node test/sim.test.js",
+    "test:net": "node test/net.test.js"
+  },
+  "author": "",
+  "license": "UNLICENSED",
+  "description": "Original rocket-car soccer game with CPUs and online multiplayer",
+  "dependencies": {
+    "three": "^0.170.0",
+    "ws": "^8.18.0"
+  },
+  "type": "module",
+  "private": true
+}

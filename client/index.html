@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thrustball</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%2319e3c4'/%3E%3Cpath d='M6 20 L26 12' stroke='%23ffa41b' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --teal: #19e3c4; --amber: #ffa41b; --pad: #b6ff3b;
+    --bg: rgba(8, 10, 22, 0.78); --bg-solid: #0a0c18; --line: rgba(255,255,255,0.12);
+    --text: #eef3ff; --muted: #9aa6c4;
+    font-family: 'Chakra Petch', 'Segoe UI', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05040b; color: var(--text); user-select: none; }
+  canvas#view { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  .hidden { display: none !important; }
+
+  /* ── Menus ── */
+  .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: radial-gradient(ellipse at center, rgba(5,6,14,0.25), rgba(5,6,14,0.8)); z-index: 20; }
+  .panel { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 26px 30px; width: min(560px, 100%);
+    max-height: calc(100vh - 32px); overflow-y: auto; backdrop-filter: blur(10px); box-shadow: 0 20px 80px rgba(0,0,0,0.5); }
+  .panel.wide { width: min(900px, 100%); }
+  h1.logo { font-size: clamp(38px, 8vw, 70px); margin: 0 0 4px; padding-right: 0.12em; letter-spacing: 0.06em; font-weight: 700; font-style: italic; line-height: 1;
+    background: linear-gradient(100deg, var(--teal) 0%, #fff 50%, var(--amber) 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 22px rgba(25,227,196,0.35)); text-align: center; }
+  .tagline { text-align: center; color: var(--muted); letter-spacing: 0.3em; font-size: 12px; text-transform: uppercase; margin-bottom: 24px; }
+  h2 { margin: 0 0 18px; letter-spacing: 0.08em; text-transform: uppercase; font-size: 22px; }
+  h3 { margin: 18px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
+  .btn { display: block; width: 100%; padding: 13px 18px; margin: 8px 0; border: 1px solid var(--line); border-radius: 9px; cursor: pointer;
+    background: rgba(255,255,255,0.05); color: var(--text); font: inherit; font-size: 17px; font-weight: 600; letter-spacing: 0.06em;
+    text-transform: uppercase; text-align: left; transition: background 0.12s, border-color 0.12s, transform 0.06s; }
+  .btn:hover { background: rgba(25,227,196,0.14); border-color: var(--teal); }
+  .btn:active { transform: scale(0.99); }
+  .btn.primary { background: linear-gradient(90deg, rgba(25,227,196,0.35), rgba(25,227,196,0.12)); border-color: var(--teal); }
+  .btn.amber:hover { background: rgba(255,164,27,0.16); border-color: var(--amber); }
+  .btn.small { display: inline-block; width: auto; padding: 8px 14px; font-size: 13px; margin: 4px 4px 4px 0; text-align: center; }
+  .btn:disabled { opacity: 0.4; cursor: default; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .row > * { flex: 1; }
+  label.field { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 15px; }
+  label.field span.v { color: var(--muted); min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=text], select { background: rgba(0,0,0,0.35); border: 1px solid var(--line); color: var(--text); border-radius: 7px; padding: 9px 11px; font: inherit; font-size: 15px; }
+  input[type=text]:focus, select:focus { outline: none; border-color: var(--teal); }
+  input[type=range] { accent-color: var(--teal); width: 46%; }
+  input[type=checkbox] { accent-color: var(--teal); width: 18px; height: 18px; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { flex: 1; padding: 9px 6px; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; letter-spacing: 0.05em; }
+  .seg button.on { background: rgba(25,227,196,0.22); color: var(--text); }
+  .seg.team button.on[data-v="1"] { background: rgba(255,164,27,0.25); }
+  .muted { color: var(--muted); font-size: 13px; }
+  .err { color: #ff6b81; font-size: 14px; min-height: 18px; margin-top: 8px; }
+  .keys { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: center; font-size: 14px; }
+  .keys .bind { display: flex; gap: 6px; justify-content: flex-end; }
+  .key { min-width: 34px; padding: 5px 9px; border-radius: 6px; border: 1px solid var(--line); background: rgba(255,255,255,0.06); cursor: pointer; font: inherit; color: var(--text); font-size: 13px; }
+  .key:hover { border-color: var(--teal); }
+  .key.listening { border-color: var(--amber); color: var(--amber); }
+  .rooms { max-height: 220px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
+  .rooms .room { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,0.05); cursor: pointer; }
+  .rooms .room:hover { background: rgba(25,227,196,0.1); }
+  .code { font-size: 42px; font-weight: 700; letter-spacing: 0.3em; text-align: center; color: #fff; }
+  .teams { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 14px 0; }
+  .team-col { border-radius: 10px; padding: 12px; border: 1px solid var(--line); min-height: 140px; }
+  .team-col.t0 { background: rgba(25,227,196,0.08); border-color: rgba(25,227,196,0.4); }
+  .team-col.t1 { background: rgba(255,164,27,0.08); border-color: rgba(255,164,27,0.4); }
+  .team-col h4 { margin: 0 0 8px; letter-spacing: 0.12em; text-transform: uppercase; }
+  .team-col.t0 h4 { color: var(--teal); } .team-col.t1 h4 { color: var(--amber); }
+  .slot { padding: 6px 8px; border-radius: 6px; background: rgba(0,0,0,0.25); margin: 4px 0; font-size: 15px; }
+  .slot.cpu { color: var(--muted); font-style: italic; }
+  .lobby-chat { height: 120px; overflow-y: auto; font-size: 13px; background: rgba(0,0,0,0.25); border-radius: 8px; padding: 8px; margin-top: 8px; }
+
+  /* ── HUD ── */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  #scorebug { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: stretch;
+    font-weight: 700; filter: drop-shadow(0 4px 14px rgba(0,0,0,0.5)); }
+  #scorebug .s { width: 72px; text-align: center; font-size: 36px; line-height: 54px; color: #05060c; }
+  #scorebug .s0 { background: var(--teal); border-radius: 10px 0 0 10px; clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%); }
+  #scorebug .s1 { background: var(--amber); border-radius: 0 10px 10px 0; clip-path: polygon(12% 0, 100% 0, 100% 100%, 0 100%); }
+  #scorebug .clock { min-width: 120px; text-align: center; background: rgba(6,8,18,0.88); font-size: 30px; line-height: 54px; padding: 0 14px; font-variant-numeric: tabular-nums; }
+  #scorebug .clock.ot { color: #ff6b81; }
+  #boost { position: absolute; right: 26px; bottom: 26px; width: 170px; height: 170px; }
+  #boost svg { width: 100%; height: 100%; transform: rotate(135deg); }
+  #boost .num { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 700; font-size: 52px; line-height: 1; text-shadow: 0 0 18px rgba(0,0,0,0.7); }
+  #boost .num small { font-size: 12px; letter-spacing: 0.3em; color: var(--muted); margin-top: 4px; }
+  #speed { position: absolute; right: 200px; bottom: 40px; font-size: 14px; color: var(--muted); text-align: right; letter-spacing: 0.1em; }
+  #speed b { display: block; color: var(--text); font-size: 26px; letter-spacing: 0; }
+  #speed .ss { color: #fff; text-shadow: 0 0 12px #bfefff; }
+  #center { position: absolute; top: 30%; left: 0; right: 0; text-align: center; }
+  #center .big { font-size: clamp(54px, 11vw, 120px); font-weight: 700; font-style: italic; letter-spacing: 0.04em; text-shadow: 0 0 40px rgba(0,0,0,0.6); }
+  #center .sub { font-size: 22px; letter-spacing: 0.12em; text-transform: uppercase; margin-top: 6px; text-shadow: 0 2px 12px rgba(0,0,0,0.8); }
+  .pop { animation: pop 0.35s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes pop { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  #feed { position: absolute; top: 18px; right: 18px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; max-width: 46vw; }
+  .feed-item { background: rgba(6,8,18,0.78); padding: 6px 12px; border-radius: 7px; font-size: 15px; border-left: 3px solid #fff; animation: slidein 0.25s ease-out; transition: opacity 0.4s; }
+  @keyframes slidein { from { transform: translateX(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+  #popups { position: absolute; top: 58%; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .popup { font-weight: 700; font-size: 20px; letter-spacing: 0.12em; color: var(--pad); text-shadow: 0 0 14px rgba(0,0,0,0.9); animation: pop 0.3s, fadeout 0.5s 1.6s forwards; }
+  @keyframes fadeout { to { opacity: 0; transform: translateY(-14px); } }
+  #chatlog { position: absolute; left: 18px; bottom: 90px; width: min(420px, 60vw); display: flex; flex-direction: column; gap: 3px; font-size: 15px; }
+  .chat-line { background: rgba(6,8,18,0.6); padding: 4px 9px; border-radius: 5px; transition: opacity 0.6s; }
+  #chatbox { position: absolute; left: 18px; bottom: 50px; width: min(420px, 60vw); pointer-events: auto; }
+  #chatbox input { width: 100%; }
+  #quickchat { position: absolute; left: 18px; bottom: 18px; font-size: 12px; color: var(--muted); }
+  #netinfo { position: absolute; left: 18px; top: 14px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #ballcam { position: absolute; right: 26px; bottom: 200px; font-size: 12px; letter-spacing: 0.25em; color: var(--muted); }
+  #ballcam.on { color: var(--teal); }
+  .plate { position: absolute; transform: translate(-50%, -100%); font-size: 14px; font-weight: 600; white-space: nowrap; text-shadow: 0 1px 6px rgba(0,0,0,0.9); }
+  .plate .bb { height: 3px; background: rgba(255,255,255,0.15); margin-top: 2px; border-radius: 2px; }
+  .plate .bb i { display: block; height: 100%; background: var(--pad); border-radius: 2px; }
+  #ballarrow { position: absolute; width: 0; height: 0; border-left: 14px solid transparent; border-right: 14px solid transparent; border-bottom: 26px solid rgba(255,255,255,0.85); transform-origin: 50% 50%; filter: drop-shadow(0 0 6px rgba(0,0,0,0.8)); }
+  #scoreboard { position: absolute; top: 90px; left: 50%; transform: translateX(-50%); width: min(820px, 94vw); background: rgba(6,8,18,0.9); border-radius: 12px; padding: 16px; border: 1px solid var(--line); }
+  table.stats { width: 100%; border-collapse: collapse; font-size: 15px; }
+  table.stats th { text-align: right; font-size: 11px; color: var(--muted); letter-spacing: 0.12em; padding: 6px 8px; font-weight: 600; }
+  table.stats th:first-child, table.stats td:first-child { text-align: left; }
+  table.stats td { text-align: right; padding: 7px 8px; border-top: 1px solid rgba(255,255,255,0.06); font-variant-numeric: tabular-nums; }
+  table.stats tr.t0 td:first-child { border-left: 4px solid var(--teal); }
+  table.stats tr.t1 td:first-child { border-left: 4px solid var(--amber); }
+  table.stats tr.me td { background: rgba(255,255,255,0.06); }
+  #help { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); font-size: 13px; color: var(--muted); background: rgba(6,8,18,0.6); padding: 6px 12px; border-radius: 6px; }
+  #toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #2a0e18; border: 1px solid #ff6b81; padding: 10px 18px; border-radius: 8px; z-index: 50; }
+  .winner { font-size: clamp(40px, 7vw, 64px); font-weight: 700; font-style: italic; text-align: center; margin: 0 0 4px; }
+  .mvp { text-align: center; color: var(--pad); letter-spacing: 0.2em; margin-bottom: 14px; }
+
+  @media (max-width: 640px) {
+    #boost { width: 120px; height: 120px; right: 12px; bottom: 12px; }
+    #boost .num { font-size: 36px; }
+    #speed { right: 140px; bottom: 20px; }
+    #scorebug .s { width: 52px; font-size: 26px; line-height: 42px; }
+    #scorebug .clock { min-width: 90px; font-size: 22px; line-height: 42px; }
+    .teams { grid-template-columns: 1fr; }
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "/vendor/three.module.js", "three/addons/": "/vendor/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="netinfo"></div>
+  <div id="scorebug"><div class="s s0" id="sc0">0</div><div class="clock" id="clock">5:00</div><div class="s s1" id="sc1">0</div></div>
+  <div id="feed"></div>
+  <div id="center"><div class="big" id="bigmsg"></div><div class="sub" id="submsg"></div></div>
+  <div id="popups"></div>
+  <div id="plates"></div>
+  <div id="ballarrow" class="hidden"></div>
+  <div id="chatlog"></div>
+  <div id="chatbox" class="hidden ui"><input type="text" id="chatinput" maxlength="120" placeholder="Say something… (Enter to send, Esc to cancel)"></div>
+  <div id="quickchat">Arrows + Z jump · X boost · C slide · V ball cam  |  1–8 quick chat · T chat · Tab scores · Esc menu</div>
+  <div id="ballcam">BALL CAM</div>
+  <div id="speed"></div>
+  <div id="boost">
+    <svg viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="42" fill="rgba(6,8,18,0.7)" stroke="rgba(255,255,255,0.1)" stroke-width="7" stroke-dasharray="197.9 263.9"/>
+      <circle id="boostarc" cx="50" cy="50" r="42" fill="none" stroke="#b6ff3b" stroke-width="7" stroke-linecap="round" stroke-dasharray="0 263.9"/>
+    </svg>
+    <div class="num"><span id="boostnum">33</span><small>BOOST</small></div>
+  </div>
+  <div id="help" class="hidden"></div>
+  <div id="scoreboard" class="hidden"></div>
+</div>
+
+<!-- Main menu -->
+<div id="s-main" class="screen ui">
+  <div class="panel">
+    <h1 class="logo">THRUSTBALL</h1>
+    <div class="tagline">Rocket cars · one ball · no brakes on fun</div>
+    <label class="field">Driver name <input type="text" id="name" maxlength="16"></label>
+    <button class="btn primary" data-go="s-cpu">Play vs CPU</button>
+    <button class="btn" data-go="s-online">Online Multiplayer</button>
+    <button class="btn" id="btn-freeplay">Free Play</button>
+    <div class="row">
+      <button class="btn" data-go="s-settings">Settings</button>
+      <button class="btn" data-go="s-controls">Controls</button>
+    </div>
+  </div>
+</div>
+
+<!-- CPU match setup -->
+<div id="s-cpu" class="screen ui hidden">
+  <div class="panel">
+    <h2>Play vs CPU</h2>
+    <h3>Mode</h3>
+    <div class="seg" id="cpu-mode"><button data-v="1">1v1</button><button data-v="2" class="on">2v2</button><button data-v="3">3v3</button><button data-v="4">4v4</button></div>
+    <h3>CPU difficulty</h3>
+    <div class="seg" id="cpu-diff"><button data-v="rookie">Rookie</button><button data-v="pro" class="on">Pro</button><button data-v="allstar">All-Star</button></div>
+    <h3>Match length</h3>
+    <div class="seg" id="cpu-len"><button data-v="180">3 min</button><button data-v="300" class="on">5 min</button><button data-v="420">7 min</button></div>
+    <h3>Your team</h3>
+    <div class="seg team" id="cpu-team"><button data-v="0" class="on">Teal</button><button data-v="1">Amber</button></div>
+    <h3>Flips</h3>
+    <div class="seg" id="cpu-flips"><button data-v="fast" class="on">Fast &amp; punchy</button><button data-v="classic">Classic (reference timing)</button></div>
+    <button class="btn primary" id="btn-cpu-start" style="margin-top:20px">Kick off</button>
+    <button class="btn" data-go="s-main">Back</button>
+  </div>
+</div>
+
+<!-- Online -->
+<div id="s-online" class="screen ui hidden">
+  <div class="panel">
+    <h2>Online Multiplayer</h2>
+    <label class="field">Server <input type="text" id="server-url" placeholder="ws://host:8080"></label>
+    <div class="muted" id="net-status">Not connected</div>
+    <h3>Create a room</h3>
+    <div class="row">
+      <select id="on-mode"><option value="1">1v1</option><option value="2" selected>2v2</option><option value="3">3v3</option><option value="4">4v4</option></select>
+      <select id="on-diff"><option value="rookie">Rookie CPUs</option><option value="pro" selected>Pro CPUs</option><option value="allstar">All-Star CPUs</option></select>
+      <select id="on-len"><option value="180">3 min</option><option value="300" selected>5 min</option><option value="420">7 min</option></select>
+      <select id="on-flips"><option value="fast" selected>Fast flips</option><option value="classic">Classic flips</option></select>
+    </div>
+    <label class="field">Listed publicly <input type="checkbox" id="on-public" checked></label>
+    <button class="btn primary" id="btn-create">Create room</button>
+    <h3>Join with a code</h3>
+    <div class="row"><input type="text" id="join-code" maxlength="4" placeholder="ABCD" style="text-transform:uppercase"><button class="btn small" id="btn-join">Join</button></div>
+    <h3>Open rooms <button class="btn small" id="btn-refresh" style="float:right">Refresh</button></h3>
+    <div class="rooms" id="room-list"><div class="muted" style="padding:10px">Connect to see rooms.</div></div>
+    <div class="err" id="online-err"></div>
+    <button class="btn" data-go="s-main">Back</button>
+  </div>
+</div>
+
+<!-- Lobby -->
+<div id="s-lobby" class="screen ui hidden">
+  <div class="panel wide">
+    <div class="row" style="align-items:flex-start">
+      <div>
+        <div class="muted">ROOM CODE — share it with friends</div>
+        <div class="code" id="lobby-code">----</div>
+      </div>
+      <div id="lobby-settings"></div>
+    </div>
+    <div class="teams">
+      <div class="team-col t0"><h4>Teal</h4><div id="team0"></div></div>
+      <div class="team-col t1"><h4>Amber</h4><div id="team1"></div></div>
+    </div>
+    <div class="muted" id="spectators"></div>
+    <div class="row">
+      <button class="btn small" id="btn-t0">Join Teal</button>
+      <button class="btn small amber" id="btn-t1">Join Amber</button>
+      <button class="btn small" id="btn-spec">Spectate</button>
+    </div>
+    <div class="lobby-chat" id="lobby-chat"></div>
+    <div class="row" style="margin-top:6px"><input type="text" id="lobby-chat-input" maxlength="120" placeholder="Chat…"></div>
+    <button class="btn primary" id="btn-start" style="margin-top:14px">Start match</button>
+    <div class="muted" id="lobby-wait"></div>
+    <button class="btn" id="btn-leave">Leave room</button>
+  </div>
+</div>
+
+<!-- Settings -->
+<div id="s-settings" class="screen ui hidden">
+  <div class="panel">
+    <h2>Settings</h2>
+    <h3>Camera</h3>
+    <div id="cam-fields"></div>
+    <label class="field">Ball cam on by default <input type="checkbox" id="set-ballcam"></label>
+    <label class="field">Camera rotates with flips (ball cam off) <input type="checkbox" id="set-flipcam"></label>
+    <h3>Audio</h3>
+    <div id="audio-fields"></div>
+    <h3>Video</h3>
+    <label class="field">Quality <select id="set-quality"><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
+    <label class="field">Name plates <input type="checkbox" id="set-plates"></label>
+    <label class="field">Off-screen ball arrow <input type="checkbox" id="set-arrow"></label>
+    <h3>Controller</h3>
+    <label class="field">Stick deadzone <input type="range" id="set-deadzone" min="0" max="0.4" step="0.01"><span class="v" id="v-deadzone"></span></label>
+    <label class="field">Invert pitch (air) <input type="checkbox" id="set-invert"></label>
+    <button class="btn" data-back>Back</button>
+  </div>
+</div>
+
+<!-- Controls -->
+<div id="s-controls" class="screen ui hidden">
+  <div class="panel">
+    <h2>Controls</h2>
+    <div class="muted" style="margin-bottom:10px">Click a key to rebind it, then press the new key or mouse button. Esc cancels.</div>
+    <div class="keys" id="keys"></div>
+    <h3>Gamepad</h3>
+    <div class="muted" style="line-height:1.7">
+      Left stick: steer / pitch / yaw · RT: throttle · LT: reverse · A: jump · B: boost · X: powerslide / air roll<br>
+      LB / RB: air roll left / right · Y: ball cam · D-pad: quick chat · Start: menu · Back: scoreboard
+    </div>
+    <h3>Mechanics</h3>
+    <div class="muted" style="line-height:1.7">
+      Jump twice for a double jump. Jump again with a direction held to flip (dodge) — flips give a burst of speed and power shots.
+      Hold powerslide (Shift) in the air to roll with A/D. Touch the ball with all four wheels in the air for a flip reset. Boost while supersonic and hit an opponent to demolish them.
+      Drive up the curved walls — your wheels stick at speed. Land a flip just as you touch down to keep its speed.
+    </div>
+    <button class="btn small" id="btn-reset-keys" style="margin-top:12px">Reset to defaults</button>
+    <button class="btn" data-back>Back</button>
+  </div>
+</div>
+
+<!-- Pause -->
+<div id="s-pause" class="screen ui hidden">
+  <div class="panel">
+    <h2>Paused</h2>
+    <button class="btn primary" id="btn-resume">Resume</button>
+    <div id="pause-online" class="row">
+      <button class="btn small" id="p-t0">Play Teal</button>
+      <button class="btn small amber" id="p-t1">Play Amber</button>
+      <button class="btn small" id="p-spec">Spectate</button>
+    </div>
+    <button class="btn" id="btn-restart">Restart match</button>
+    <button class="btn" data-go="s-settings">Settings</button>
+    <button class="btn" data-go="s-controls">Controls</button>
+    <button class="btn amber" id="btn-quit">Leave match</button>
+  </div>
+</div>
+
+<!-- End of match -->
+<div id="s-end" class="screen ui hidden">
+  <div class="panel wide">
+    <div class="winner" id="end-winner">Teal wins!</div>
+    <div class="mvp" id="end-mvp"></div>
+    <div id="end-stats"></div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn primary" id="btn-again">Play again</button>
+      <button class="btn" id="btn-end-menu">Main menu</button>
+    </div>
+    <div class="muted" id="end-wait"></div>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+<script type="module" src="/client/main.js"></script>
+</body>
+</html>
