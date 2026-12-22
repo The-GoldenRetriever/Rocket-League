@@ -779,7 +779,7 @@ export class Renderer {
       ctx.fillStyle = 'rgba(255,255,255,0.07)';
       ctx.font = `bold ${Math.round(w * 0.05)}px sans-serif`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('THRUSTBALL', 0, 0);
+      ctx.fillText('BOOSTER BALL', 0, 0);
       ctx.restore();
     });
     const emissive = canvasTex(W, Hc, (ctx, w, h) => { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h); drawLines(ctx, true); });

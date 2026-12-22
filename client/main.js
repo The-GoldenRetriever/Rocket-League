@@ -6,6 +6,7 @@ import { Renderer, TEAM_HEX } from './render.js';
 import { InputManager, ACTIONS, DEFAULT_BINDS, keyLabel } from './input.js';
 import { Audio } from './audio.js';
 import { NetClient, NetSession } from './net.js';
+import { lobby as p2pLobby, P2PHost, P2PGuest } from './p2p.js';
 
 const $ = (id) => document.getElementById(id);
 const QUICK_CHAT = ['I got it!', 'Need boost!', 'Take the shot!', 'Defending.', 'Nice one!', 'Great pass!', 'Thanks!', 'Close one!'];
@@ -139,7 +140,7 @@ function toast(msg) {
 document.addEventListener('click', (e) => {
   audio.init();
   const go = e.target.closest('[data-go]');
-  if (go) { audio.ui(); showScreen(go.dataset.go); if (go.dataset.go === 's-online') ensureConnected(); }
+  if (go) { audio.ui(); showScreen(go.dataset.go); if (go.dataset.go === 's-online') enterOnline(); }
   if (e.target.closest('[data-back]')) { audio.ui(); back(); }
 });
 
@@ -198,15 +199,15 @@ $('btn-freeplay').addEventListener('click', () => {
 });
 
 function leaveMatch() {
-  if (session && session.online && net) net.send({ t: 'leave' });
+  const wasOnline = session && session.online;
+  if (wasOnline && net) net.send({ t: 'leave' });
+  if (wasOnline && net && net.p2p) closeNet();
   session = null;
   lobby = null;
   $('hud').classList.add('hidden');
   startAttract();
-  screenStack = [];
-  showScreen(net && net.connected ? 's-online' : 's-main');
-  if (net && net.connected) { screenStack = ['s-main', 's-online']; net.send({ t: 'list' }); }
-  else screenStack = ['s-main'];
+  if (wasOnline) { screenStack = ['s-main', 's-online']; showScreen('s-online', false); enterOnline(); }
+  else { screenStack = ['s-main']; showScreen('s-main', false); }
 }
 
 $('btn-resume').addEventListener('click', () => { paused = false; screenStack = []; showScreen(null); });
@@ -314,66 +315,134 @@ renderKeys();
 $('btn-reset-keys').addEventListener('click', () => { settings.binds = JSON.parse(JSON.stringify(DEFAULT_BINDS)); saveSettings(); renderKeys(); });
 
 // ───────────────────────────── Online ─────────────────────────────
+// Peer-to-peer by default: no server needed. Entering a server address uses that server instead.
 
-// On a static host (e.g. GitHub Pages) there's no game server next to the page.
-const STATIC_HOST = /\.github\.io$/.test(location.hostname);
-
-function defaultServerUrl() {
-  if (settings.serverUrl) return settings.serverUrl;
-  if (STATIC_HOST) return '';
-  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${location.host || 'localhost:8080'}`;
-}
-$('server-url').value = defaultServerUrl();
+$('server-url').value = settings.serverUrl || '';
 $('server-url').addEventListener('change', () => {
-  const v = $('server-url').value.trim();
-  settings.serverUrl = v === `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}` ? '' : v;
+  settings.serverUrl = $('server-url').value.trim();
   saveSettings();
-  if (net) { net.close(); net = null; }
-  ensureConnected();
+  closeNet();
+  enterOnline();
 });
+const useServer = () => !!$('server-url').value.trim();
+let stopRoomList = null;
+let serverRooms = [];
+let autoStartRoom = false;
+const P2P_STATUS = 'Peer-to-peer · no server needed';
 
-async function ensureConnected() {
-  if (net && net.connected) { net.send({ t: 'list' }); return true; }
-  const url = $('server-url').value.trim() || defaultServerUrl();
-  if (!url) {
-    $('net-status').textContent = 'Not connected';
-    $('online-err').textContent = 'Online play needs a Thrustball server. Enter its address above (wss://…). CPU matches and Free Play work without one.';
-    return false;
-  }
-  $('net-status').textContent = 'Connecting…';
+function closeNet() {
+  if (!net) return;
+  const n = net;
+  net = null;
+  n.on('close', null);
+  n.close();
+}
+
+// Wire a room connection (server, P2P host or P2P guest) into the UI.
+function attachNet(client) {
+  net = client;
+  client.on('rooms', (m) => { serverRooms = m.rooms; if (useServer()) renderRooms(m.rooms); });
+  client.on('joined', () => {
+    showScreen('s-lobby');
+    $('lobby-chat').innerHTML = '';
+    if (autoStartRoom) { autoStartRoom = false; client.send({ t: 'start' }); }
+  });
+  client.on('lobby', (m) => { lobby = m.room; renderLobby(); });
+  client.on('error', (m) => { $('online-err').textContent = m.msg; toast(m.msg); });
+  client.on('start', (m) => {
+    const s = new NetSession(client, m);
+    startSession(s);
+    client.on('snap', (sm) => { if (session === s) s.onSnap(sm); });
+    client.on('roster', (rm) => { if (session === s) s.setRoster(rm.roster); });
+  });
+  client.on('chat', (m) => onChat(m));
+  client.on('close', () => {
+    toast(client.p2p ? 'The host left the room' : 'Disconnected from server');
+    if (net === client) net = null;
+    if (session && session.online) leaveMatch();
+    else { screenStack = ['s-main', 's-online']; showScreen('s-online', false); enterOnline(); }
+  });
+  client.send({ t: 'hello', name: settings.name || '' });
+}
+
+// Called whenever the Online screen opens.
+async function enterOnline() {
   $('online-err').textContent = '';
+  if (useServer()) {
+    if (stopRoomList) { stopRoomList(); stopRoomList = null; }
+    return ensureServer();
+  }
+  p2pLobby.start();
+  if (!stopRoomList) stopRoomList = p2pLobby.onRooms((list) => { if (!useServer()) renderRooms(list); });
+  if (!net) $('net-status').textContent = P2P_STATUS;
+  return true;
+}
+
+async function ensureServer() {
+  if (net && !net.p2p && net.connected) { net.send({ t: 'list' }); return true; }
+  closeNet();
+  $('net-status').textContent = 'Connecting…';
   const client = new NetClient();
   try {
-    await client.connect(url);
+    await client.connect($('server-url').value.trim());
   } catch (e) {
     $('net-status').textContent = 'Not connected';
-    $('online-err').textContent = `${e.message}. Is the server running? (npm start)`;
+    $('online-err').textContent = `${e.message}. Check the address, or clear it to play peer-to-peer.`;
     return false;
   }
-  net = client;
-  $('net-status').textContent = `Connected as ${settings.name || 'Player'}`;
-  net.send({ t: 'hello', name: settings.name || '' });
-  net.send({ t: 'list' });
-  net.on('rooms', (m) => renderRooms(m.rooms));
-  net.on('joined', () => { showScreen('s-lobby'); $('lobby-chat').innerHTML = ''; });
-  net.on('lobby', (m) => { lobby = m.room; renderLobby(); });
-  net.on('error', (m) => { $('online-err').textContent = m.msg; toast(m.msg); });
-  net.on('start', (m) => {
-    const s = new NetSession(net, m);
-    startSession(s);
-    net.on('snap', (sm) => { if (session === s) s.onSnap(sm); });
-    net.on('roster', (rm) => { if (session === s) s.setRoster(rm.roster); });
-  });
-  net.on('chat', (m) => onChat(m));
-  net.on('close', () => {
-    toast('Disconnected from server');
-    net = null;
-    $('net-status').textContent = 'Not connected';
-    if (session && session.online) leaveMatch();
-    else if (!$('s-lobby').classList.contains('hidden')) { screenStack = ['s-main', 's-online']; showScreen('s-online', false); }
-  });
+  attachNet(client);
+  $('net-status').textContent = `Connected to server as ${settings.name || 'Player'}`;
+  client.send({ t: 'list' });
   return true;
+}
+
+function roomOptions() {
+  return {
+    teamSize: Number($('on-mode').value), difficulty: $('on-diff').value, matchLength: Number($('on-len').value),
+    isPublic: $('on-public').checked, fastFlips: $('on-flips').value === 'fast',
+  };
+}
+
+async function createRoom(opts) {
+  $('online-err').textContent = '';
+  if (useServer()) {
+    if (await ensureServer()) net.send({ t: 'create', ...opts });
+    return;
+  }
+  closeNet();
+  $('net-status').textContent = 'Opening a room…';
+  const host = await new P2PHost().start();
+  attachNet(host);
+  host.send({ t: 'create', ...opts });
+  $('net-status').textContent = 'Hosting · keep this tab open while others play';
+}
+
+async function joinRoomCode(code) {
+  $('online-err').textContent = '';
+  if (useServer()) {
+    if (await ensureServer()) net.send({ t: 'join', code });
+    return;
+  }
+  closeNet();
+  $('net-status').textContent = `Finding room ${code}…`;
+  try {
+    const guest = await new P2PGuest().connect(code);
+    attachNet(guest);
+    guest.send({ t: 'join', code });
+    $('net-status').textContent = `Connected to room ${code}`;
+  } catch (e) {
+    $('net-status').textContent = P2P_STATUS;
+    $('online-err').textContent = `${e.message}. Check the code; the host may have left.`;
+  }
+}
+
+// Join the busiest open room with space, or open a public room and start right away.
+async function quickMatch() {
+  const rooms = useServer() ? serverRooms : p2pLobby.list();
+  const open = rooms.filter((r) => r.players < r.teamSize * 2);
+  if (open.length) return joinRoomCode(open[0].code);
+  autoStartRoom = true;
+  await createRoom({ ...roomOptions(), isPublic: true });
 }
 
 function renderRooms(list) {
@@ -384,28 +453,32 @@ function renderRooms(list) {
     const d = document.createElement('div');
     d.className = 'room';
     d.innerHTML = `<b>${r.code}</b><span>${r.teamSize}v${r.teamSize} · ${DIFFICULTIES[r.difficulty]?.label || ''} CPUs</span><span class="muted">${r.players} player${r.players === 1 ? '' : 's'}${r.started ? ' · in match' : ''}</span>`;
-    d.addEventListener('click', () => net.send({ t: 'join', code: r.code }));
+    d.addEventListener('click', () => joinRoomCode(r.code));
     box.appendChild(d);
   }
 }
 
-$('btn-refresh').addEventListener('click', () => ensureConnected());
-$('btn-create').addEventListener('click', async () => {
-  if (!(await ensureConnected())) return;
-  net.send({ t: 'create', teamSize: Number($('on-mode').value), difficulty: $('on-diff').value, matchLength: Number($('on-len').value), isPublic: $('on-public').checked, fastFlips: $('on-flips').value === 'fast' });
-});
-$('btn-join').addEventListener('click', async () => {
+$('btn-refresh').addEventListener('click', () => enterOnline());
+$('btn-quick').addEventListener('click', () => quickMatch());
+$('btn-create').addEventListener('click', () => createRoom(roomOptions()));
+$('btn-join').addEventListener('click', () => {
   const code = $('join-code').value.trim().toUpperCase();
-  if (code.length !== 4) { $('online-err').textContent = 'Room codes are 4 letters.'; return; }
-  if (!(await ensureConnected())) return;
-  net.send({ t: 'join', code });
+  if (!/^[A-Z]{4}$/.test(code)) { $('online-err').textContent = 'Room codes are 4 letters.'; return; }
+  joinRoomCode(code);
 });
 $('join-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-join').click(); });
 $('btn-t0').addEventListener('click', () => net.send({ t: 'team', team: 0 }));
 $('btn-t1').addEventListener('click', () => net.send({ t: 'team', team: 1 }));
 $('btn-spec').addEventListener('click', () => net.send({ t: 'team', team: -1 }));
 $('btn-start').addEventListener('click', () => net.send({ t: 'start' }));
-$('btn-leave').addEventListener('click', () => { net.send({ t: 'leave' }); lobby = null; screenStack = ['s-main', 's-online']; showScreen('s-online', false); net.send({ t: 'list' }); });
+$('btn-leave').addEventListener('click', () => {
+  if (net) net.send({ t: 'leave' });
+  if (net && net.p2p) closeNet();
+  lobby = null;
+  screenStack = ['s-main', 's-online'];
+  showScreen('s-online', false);
+  enterOnline();
+});
 $('lobby-chat-input').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.value.trim()) { net.send({ t: 'chat', text: e.target.value.trim() }); e.target.value = ''; }
 });

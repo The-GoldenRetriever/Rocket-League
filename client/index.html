@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Thrustball</title>
+<title>Booster Ball</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%2319e3c4'/%3E%3Cpath d='M6 20 L26 12' stroke='%23ffa41b' stroke-width='4'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&display=swap" rel="stylesheet">
@@ -137,7 +137,8 @@
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "trystero": "https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm"
 } }
 </script>
 </head>
@@ -172,7 +173,7 @@
 <!-- Main menu -->
 <div id="s-main" class="screen ui">
   <div class="panel">
-    <h1 class="logo">THRUSTBALL</h1>
+    <h1 class="logo">BOOSTER BALL</h1>
     <div class="tagline">Rocket cars · one ball · no brakes on fun</div>
     <label class="field">Driver name <input type="text" id="name" maxlength="16"></label>
     <button class="btn primary" data-go="s-cpu">Play vs CPU</button>
@@ -208,8 +209,9 @@
 <div id="s-online" class="screen ui hidden">
   <div class="panel">
     <h2>Online Multiplayer</h2>
-    <label class="field">Server <input type="text" id="server-url" placeholder="ws://host:8080"></label>
-    <div class="muted" id="net-status">Not connected</div>
+    <div class="muted" id="net-status">Peer-to-peer · no server needed</div>
+    <button class="btn primary" id="btn-quick" style="margin-top:12px">Quick match</button>
+    <div class="muted">Joins an open room, or opens one with CPUs that anyone can jump into.</div>
     <h3>Create a room</h3>
     <div class="row">
       <select id="on-mode"><option value="1">1v1</option><option value="2" selected>2v2</option><option value="3">3v3</option><option value="4">4v4</option></select>
@@ -222,8 +224,10 @@
     <h3>Join with a code</h3>
     <div class="row"><input type="text" id="join-code" maxlength="4" placeholder="ABCD" style="text-transform:uppercase"><button class="btn small" id="btn-join">Join</button></div>
     <h3>Open rooms <button class="btn small" id="btn-refresh" style="float:right">Refresh</button></h3>
-    <div class="rooms" id="room-list"><div class="muted" style="padding:10px">Connect to see rooms.</div></div>
+    <div class="rooms" id="room-list"><div class="muted" style="padding:10px">Looking for rooms…</div></div>
     <div class="err" id="online-err"></div>
+    <h3>Advanced</h3>
+    <label class="field">Own server (optional) <input type="text" id="server-url" placeholder="leave empty for peer-to-peer"></label>
     <button class="btn" data-go="s-main">Back</button>
   </div>
 </div>
